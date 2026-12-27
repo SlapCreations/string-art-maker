@@ -14,7 +14,7 @@
   // ---------- imagem ----------
   async function load(file) { if (!file) return; const u = URL.createObjectURL(file), im = new Image(); im.src = u; try { await im.decode(); } catch { say('Não consegui abrir esta imagem. Experimenta JPG ou PNG.', 1); URL.revokeObjectURL(u); return; } say(''); name = 'StringArt_' + (file.name || 'imagem').replace(/\.[^.]+$/, '').normalize('NFD').replace(/[^\w-]+/g, '_').slice(0, 40); await setImage(im); URL.revokeObjectURL(u); }
   async function setImage(im) {
-    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, s = min(3, 900 / max(iw, ih)), c = document.createElement('canvas'); c.width = max(8, round(iw * s)); c.height = max(8, round(ih * s)); const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height), a = new Uint8Array(c.width * c.height); for (let i = 0; i < a.length; i++) { const t = a[i] = d.data[4 * i + 3]; if (t < 255) { for (let k = 0; k < 3; k++) d.data[4 * i + k] = t < 8 ? 255 : d.data[4 * i + k]; d.data[4 * i + 3] = 255; } }
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, s = min(3, 1400 / max(iw, ih)), c = document.createElement('canvas'); c.width = max(8, round(iw * s)); c.height = max(8, round(ih * s)); const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height), a = new Uint8Array(c.width * c.height); for (let i = 0; i < a.length; i++) { const t = a[i] = d.data[4 * i + 3]; if (t < 255) { for (let k = 0; k < 3; k++) d.data[4 * i + k] = t < 8 ? 255 : d.data[4 * i + k]; d.data[4 * i + 3] = 255; } }
     A = { w: c.width, h: c.height, rgba: d.data, alpha: a, lab: Cores.toLab(d.data) }; seed = new Uint8Array(a.length); cache = {}; pal = null; brush = null; manual = false; view = 'peca'; $('cut').value = 'auto'; $('oy').value = $('ox').value = 0;
     $('empty').hidden = true; cv.hidden = false; $('tools').hidden = false; await update(true); commit();
   }
@@ -30,11 +30,11 @@
   async function update(fresh) {
     if (!A) return; const me = ++run; $('busy').hidden = false; if (!saving && $('msg').textContent) say(''); labels(); await new Promise(r => setTimeout(r, 15)); if (me !== run) return;
     try {
-      const ck = [$('cut').value, $('tol').value].join(); if (cache.ck !== ck || cache.seed !== seed) { const c = Cores.cut(A, $('cut').value, +$('tol').value, seed); cache = { ck, seed, m: c.m, used: c.used }; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < c.m.length; i++) if (c.m[i]) { const x = i % A.w, y = floor(i / A.w); x0 = min(x0, x); x1 = max(x1, x + 1); y0 = min(y0, y); y1 = max(y1, y + 1); } cache.box = { x0, x1, y0, y1 }; }
+      const ck = [$('cut').value, $('tol').value].join(); if (cache.ck !== ck || cache.seed !== seed) { const c = Cores.cut(A, $('cut').value, +$('tol').value, seed); cache = { ck, seed, m: c.m, soft: c.soft, used: c.used }; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < c.m.length; i++) if (c.m[i]) { const x = i % A.w, y = floor(i / A.w); x0 = min(x0, x); x1 = max(x1, x + 1); y0 = min(y0, y); y1 = max(y1, y + 1); } cache.box = { x0, x1, y0, y1 }; }
       if (cache.box.x1 < 0) { B = sh = null; done(); return true; }
       if (!pal) { const f = Cores.filaments(A, cache.m, +$('nf').value); if (f) { pal = f.pal; colors = f.colors; frameF = f.frame; strF = f.strings; fils(); } }
       if (fresh) autoSize(); const q = o(), sk = q.size; await Motor.tick(); if (me !== run) return;
-      if (cache.sk !== sk || cache.pal !== pal) { const s = await Motor.shape({ lab: Cores.assign(A, cache.m, pal), w: A.w, h: A.h, K: pal.length }, q); if (me !== run) return; sh = cache.sh = s; cache.sk = sk; cache.pal = pal; } else sh = cache.sh;
+      if (cache.sk !== sk || cache.pal !== pal) { const s = await Motor.shape({ lab: Cores.assign(A, cache.m, pal), soft: cache.soft, pal, w: A.w, h: A.h, K: pal.length }, q); if (me !== run) return; sh = cache.sh = s; cache.sk = sk; cache.pal = pal; } else sh = cache.sh;
       q.fil = { frame: frameF, strings: strF, map: pal.map((_, i) => i) }; B = sh ? Motor.build(sh, q) : null;
     } catch (e) { console.error(e); B = null; say('Não consegui calcular a peça: ' + e.message, 1); }
     done(); return true;

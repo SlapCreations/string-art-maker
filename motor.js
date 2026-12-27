@@ -19,6 +19,17 @@
   const dilate = (m, w, h, r) => { const d = edt(m, w, h).d; return Uint8Array.from(d, v => v <= r ? 1 : 0); };
   const erode = (m, w, h, r) => { const d = edt(not(m), w, h).d; return Uint8Array.from(d, v => v > r ? 1 : 0); };
   const open = (m, w, h, r) => { const o = dilate(erode(m, w, h, r), w, h, r); for (let i = 0; i < o.length; i++) o[i] &= m[i]; return o; };
+  function thin(m, w, h, maxIt) { // Zhang-Suen, só as passagens precisas para traços finos
+    m = Uint8Array.from(m); let L = []; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (m[y * w + x]) L.push(y * w + x);
+    for (let ch = true, it = 0; ch && it < maxIt; it++) { ch = false; for (let s = 0; s < 2; s++) { const del = []; for (const p of L) { if (!m[p]) continue; const a = m[p - w], b = m[p - w + 1], c = m[p + 1], d = m[p + w + 1], e = m[p + w], f = m[p + w - 1], g = m[p - 1], i = m[p - w - 1], B = a + b + c + d + e + f + g + i; if (B < 2 || B > 6) continue; const A = (!a && b) + (!b && c) + (!c && d) + (!d && e) + (!e && f) + (!f && g) + (!g && i) + (!i && a); if (A !== 1) continue; if (s ? (a && c && g) || (a && e && g) : (a && c && e) || (c && e && g)) continue; del.push(p); } for (const p of del) m[p] = 0; if (del.length) ch = true; } L = L.filter(p => m[p]); }
+    return m;
+  }
+  // tudo o que for mais fino do que `mm` passa a ter essa largura
+  function thicken(m, w, h, r) {
+    const inner = edt(not(m), w, h).d, sk = thin(m, w, h, ceil(r) + 3), c = new Uint8Array(m.length); for (let i = 0; i < c.length; i++) c[i] = sk[i] && inner[i] < r + 0.5 ? 1 : 0;
+    const d = dilate(c, w, h, r); for (let i = 0; i < d.length; i++) d[i] |= m[i];
+    return d;
+  }
   function capsule(m, w, h, ax, ay, bx, by, r) { const x0 = max(1, floor(min(ax, bx) - r)), x1 = min(w - 2, ceil(max(ax, bx) + r)), y0 = max(1, floor(min(ay, by) - r)), y1 = min(h - 2, ceil(max(ay, by) + r)), vx = bx - ax, vy = by - ay, q = vx * vx + vy * vy || 1; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = max(0, min(1, ((x - ax) * vx + (y - ay) * vy) / q)); if (hypot(x - ax - t * vx, y - ay - t * vy) <= r) m[y * w + x] = 1; } }
   // junta ilhas pelo caminho mais curto; as pequenas e afastadas são retiradas
   function connect(m, w, h, p, bw, smallMM2, farMM) {
@@ -35,27 +46,36 @@
     return { bridges, dropped };
   }
 
-  /* desenho: {lab:Int8Array (-1 = vazio, senão cor), w, h}. o: {size: maior largura em mm, maxH}. Devolve grelha em mm já imprimível. */
+  /* desenho: {lab:Int8Array (-1 = vazio, senão cor), soft: Float32Array 0..1 (contorno fino), w, h}. o: {size: maior largura em mm, maxH}. Devolve grelha em mm já imprimível. */
   async function shape(src, o) {
     const { lab, w: w0, h: h0, K } = src; let x0 = w0, x1 = -1, y0 = h0, y1 = -1; for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) if (lab[y * w0 + x] >= 0) { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); }
     if (x1 < 0) return null; x1++; y1++;
-    const W = o.size, s = W / (x1 - x0), H = s * (y1 - y0), p = max(0.15, sqrt(W * H / 9e5)), M = 5, w = ceil(W / p) + 2 * M, h = ceil(H / p) + 2 * M, n = w * h;
+    const W = o.size, s = W / (x1 - x0), H = s * (y1 - y0), p = max(0.12, sqrt(W * H / 1.4e6)), M = 5, w = ceil(W / p) + 2 * M, h = ceil(H / p) + 2 * M, n = w * h;
     // cada cor é reamostrada em separado e ganha a mais forte: contornos limpos mesmo com imagens pequenas
     const best = new Float32Array(n), L = new Int8Array(n).fill(-1), all = new Float32Array(n);
-    for (let c = 0; c < K; c++) {
-      let any = false; const f = new Float32Array(w0 * h0); for (let i = 0; i < f.length; i++) if (lab[i] === c) { f[i] = 1; any = true; } if (!any) continue;
-      const g = Imagem.blur(f, w0, h0, min(1.2, max(0.5, 0.12 / s))), at = (x, y) => x < 0 || y < 0 || x >= w0 || y >= h0 ? 0 : g[y * w0 + x];
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = (x - M + 0.5) * p / s + x0 - 0.5, v = (y - M + 0.5) * p / s + y0 - 0.5, i = floor(u), j = floor(v), a = u - i, b = v - j, t = (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b, q = y * w + x; all[q] += t; if (t > best[q]) { best[q] = t; L[q] = c; } }
+    for (let c = src.soft ? -1 : 0; c < K; c++) {
+      let any = c < 0; const f = c < 0 ? src.soft : new Float32Array(w0 * h0); if (c >= 0) for (let i = 0; i < f.length; i++) if (lab[i] === c) { f[i] = 1; any = true; } if (!any) continue;
+      const g = Imagem.blur(f, w0, h0, c < 0 ? min(1.2, 0.05 / s) : min(1.2, max(0.5, 0.12 / s))), at = (x, y) => x < 0 || y < 0 || x >= w0 || y >= h0 ? 0 : g[y * w0 + x];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = (x - M + 0.5) * p / s + x0 - 0.5, v = (y - M + 0.5) * p / s + y0 - 0.5, i = floor(u), j = floor(v), a = u - i, b = v - j, t = (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b, q = y * w + x; if (c < 0 || !src.soft) all[q] += t; if (c >= 0 && t > best[q]) { best[q] = t; L[q] = c; } }
       await tick();
     }
     let m = Uint8Array.from(all, v => v > 0.5 ? 1 : 0);
-    // fecha fendas e furos que o bico não faz; tira pontas com menos de 1,2 mm
+    // fecha fendas e furos que o bico não faz
     { const c = erode(dilate(m, w, h, 0.25 / p), w, h, 0.25 / p); for (let i = 0; i < n; i++) m[i] |= c[i]; const v = not(m), q = Imagem.labels(v, w, h); for (let i = 0; i < n; i++) if (v[i] && q.area[q.l[i]] * p * p < 1.5) m[i] = 1; }
-    m = open(m, w, h, 0.6 / p); await tick();
+    // traços finos: em vez de desaparecerem, passam a ter a largura mínima que se imprime
+    { const q = Imagem.labels(m, w, h); for (let i = 0; i < n; i++) if (m[i] && q.area[q.l[i]] * p * p < 0.25) m[i] = 0; m = thicken(m, w, h, 0.45 / p); const c = erode(dilate(m, w, h, 0.2 / p), w, h, 0.2 / p); for (let i = 0; i < n; i++) m[i] |= c[i]; } await tick();
+    m = open(m, w, h, 0.42 / p); await tick();
     const c = connect(m, w, h, p, 3, 12, 6); await tick(); if (!m.some(v => v)) return null;
     // cores: nada mais fino do que uma linha de impressão
     const known = new Uint8Array(n); for (let k = 0; k < K; k++) { const a = new Uint8Array(n); let any = false; for (let i = 0; i < n; i++) if (m[i] && L[i] === k && all[i] > 0.5) { a[i] = 1; any = true; } if (!any) continue; const q = open(a, w, h, 0.2 / p), z = Imagem.labels(q, w, h); for (let i = 0; i < n; i++) if (q[i] && z.area[z.l[i]] * p * p > 0.8) known[i] = 1; }
-    if (known.some(v => v)) { const { idx } = edt(known, w, h, true); for (let i = 0; i < n; i++) L[i] = m[i] ? L[idx[i]] : -1; } else for (let i = 0; i < n; i++) L[i] = m[i] ? max(0, L[i]) : -1;
+    if (known.some(v => v)) {
+      const { idx } = edt(known, w, h, true), near = new Int8Array(n), lines = []; for (let i = 0; i < n; i++) near[i] = m[i] ? L[idx[i]] : -1;
+      // uma linha fina tem a mesma cor dos dois lados e fica, com a largura de um traço do bico; uma orla entre duas cores diferentes não
+      for (let k = 0; k < K; k++) { const a = new Uint8Array(n); let any = false; for (let i = 0; i < n; i++) if (m[i] && L[i] === k && !known[i] && all[i] > 0.5) { a[i] = 1; any = true; } if (!any) continue; const z = Imagem.labels(a, w, h), side = Array.from({ length: K }, () => new Int32Array(z.n + 1)); for (let i = 0; i < n; i++) if (a[i]) side[near[i]][z.l[i]]++;
+        const ok = new Uint8Array(z.n + 1); let some = false; for (let c = 1; c <= z.n; c++) if (z.area[c] * p * p > 0.12) { let t = 0, b = 0; for (let q = 0; q < K; q++) if (q !== k) { t += side[q][c]; b = max(b, side[q][c]); } if (t && b > 0.9 * t) { ok[c] = 1; some = true; } } if (!some) continue; for (let i = 0; i < n; i++) if (a[i] && !ok[z.l[i]]) a[i] = 0; lines.push({ k, d: thicken(a, w, h, 0.24 / p) }); await tick(); }
+      const dark = k => src.pal ? src.pal[k].lab[0] : k; lines.sort((a, b) => dark(b.k) - dark(a.k)); // onde se cruzam ganha a mais escura
+      for (const { k, d } of lines) for (let i = 0; i < n; i++) if (d[i]) near[i] = k; for (let i = 0; i < n; i++) L[i] = m[i] ? near[i] : -1;
+    } else for (let i = 0; i < n; i++) L[i] = m[i] ? max(0, L[i]) : -1;
     const solid = open(m, w, h, 1.1 / p); // onde uma corda pode ficar bem presa
     let sx = 0, sy = 0, a = 0; for (let i = 0; i < n; i++) if (m[i]) { sx += i % w; sy += floor(i / w); a++; }
     const area = new Float32Array(K); for (let i = 0; i < n; i++) if (m[i]) area[L[i]] += p * p;

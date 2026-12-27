@@ -8,18 +8,20 @@
   function border(L, w, h) { const B = []; for (let x = 0; x < w; x++) B.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) B.push(y * w, y * w + w - 1); const H = new Map(); for (const p of B) { const k = [0, 1, 2].map(c => Math.round(L[3 * p + c] / 8)).join(); H.set(k, (H.get(k) || 0) + 1); } const k = [...H].sort((a, b) => b[1] - a[1])[0][0].split(',').map(v => v * 8); let s = [0, 0, 0], n = 0; for (const p of B) if (hypot(L[3 * p] - k[0], L[3 * p + 1] - k[1], L[3 * p + 2] - k[2]) < 9) { for (let c = 0; c < 3; c++) s[c] += L[3 * p + c]; n++; } s = s.map(v => v / (n || 1)); let q = 0; for (const p of B) if (hypot(L[3 * p] - s[0], L[3 * p + 1] - s[1], L[3 * p + 2] - s[2]) < 10) q++; return { c: s, share: q / B.length }; }
   /* A: {w,h,rgba,alpha,lab}. mode: auto|liso|foto|tudo */
   function cut(A, mode, tol, seed) {
-    const { w, h, lab: L, alpha } = A, n = w * h; let used = mode, m = new Uint8Array(n), clear = 0; for (let i = 0; i < n; i++) if (alpha[i] < 128) clear++;
+    const { w, h, lab: L, alpha } = A, n = w * h; let used = mode, m = new Uint8Array(n), soft = null, clear = 0; for (let i = 0; i < n; i++) if (alpha[i] < 128) clear++;
     const b = border(L, w, h); if (mode === 'auto') used = clear > n * 0.01 ? 'alfa' : b.share > 0.6 ? 'liso' : 'foto';
     if (used === 'tudo') m.fill(1); else if (used === 'alfa') for (let i = 0; i < n; i++) m[i] = alpha[i] >= 128 ? 1 : 0;
     else if (used === 'liso') {
       m.fill(1); const st = [], bg = p => hypot(L[3 * p] - b.c[0], L[3 * p + 1] - b.c[1], L[3 * p + 2] - b.c[2]) < tol || alpha[p] < 128, go = p => { if (m[p] && bg(p)) { m[p] = 0; st.push(p); } };
       for (let x = 0; x < w; x++) { go(x); go((h - 1) * w + x); } for (let y = 0; y < h; y++) { go(y * w); go(y * w + w - 1); }
       while (st.length) { const p = st.pop(), x = p % w; if (x) go(p - 1); if (x < w - 1) go(p + 1); if (p >= w) go(p - w); if (p < n - w) go(p + w); }
-    } else m = Uint8Array.from(Imagem.segment(A.rgba, w, h, seed)); // pincéis contam como pistas
-    for (let i = 0; i < n; i++) if (seed[i]) m[i] = seed[i] === 1 ? 1 : 0;
+    } else { A.auto = A.auto || Imagem.segment(A.rgba, w, h, null); m = Uint8Array.from(A.auto); soft = A.auto.soft.slice(); if (seed.some(v => v)) { m = Imagem.segment(A.rgba, w, h, seed, A.auto); soft = m.soft; } } // pincéis contam como pistas
+    // soft: que parte de cada píxel é desenho; é o que dá um contorno fino
+    if (used === 'liso') soft = Imagem.matte(A.rgba, m, w, h, 2); else if (!soft) soft = used === 'alfa' ? Float32Array.from(alpha, v => v / 255) : Float32Array.from(m);
+    for (let i = 0; i < n; i++) if (seed[i]) soft[i] = m[i] = seed[i] === 1 ? 1 : 0;
     // sujidade solta
-    const q = Imagem.labels(m, w, h), big = max(...q.area); for (let i = 0; i < n; i++) if (m[i] && q.area[q.l[i]] < big * 0.0015 && seed[i] !== 1) m[i] = 0;
-    return { m, used };
+    const q = Imagem.labels(m, w, h), big = max(...q.area); for (let i = 0; i < n; i++) if (m[i] && q.area[q.l[i]] < big * 0.0015 && seed[i] !== 1) soft[i] = m[i] = 0;
+    return { m, soft, used };
   }
   // k-means em Lab; os píxeis de transição entre cores não contam
   function palette(A, m, K) {
