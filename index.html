@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>String Art Maker</title>
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" href="icone.png">
+<link rel="apple-touch-icon" href="icone.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap">
+<script>try{if(localStorage.getItem('modo')==='dia')document.documentElement.dataset.modo='dia'}catch{}</script>
+<style>
+:root{color-scheme:dark;--bg:#0d1117;--stage:#0d1117;--field:#151b23;--ink:#f0f6fc;--mute:#9198a1;--line:#3d444d;--acc:#1f6feb;--on:#fff;--acc2:#58a6ff;--yel:#f1e05a;--red:#f0653f}
+:root[data-modo=dia]{color-scheme:light;--bg:#fff;--stage:#f6f8fa;--field:#fff;--ink:#1f2328;--mute:#59636e;--line:#d1d9e0;--acc:#0969da;--acc2:#0969da;--yel:#8a5c00;--red:#cf222e}
+#top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+#modo{display:flex}#modo button{min-height:44px;padding:0 16px;font-size:14px}#modo button+button{border-left:0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Montserrat,system-ui,sans-serif;overflow-x:clip}
+#app{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);align-items:start}
+#stage{background:var(--stage);border-right:1px solid var(--line);color:var(--ink);padding:26px clamp(20px,3vw,44px) 28px;min-height:100vh;position:sticky;top:0;display:grid;gap:18px;align-content:start}
+h1{font:700 clamp(28px,3.2vw,42px)/1.1 Montserrat,system-ui,sans-serif;color:var(--ink);margin:0}
+#cvw{display:grid;place-items:center;height:min(60vh,78vw);position:relative;padding:8px}
+#cv{touch-action:pan-y;cursor:grab;max-width:100%;outline:1px solid var(--line);outline-offset:7px}
+#cv:active{cursor:grabbing}
+#drop{position:absolute;inset:0;display:none;place-items:center;background:var(--acc);color:var(--on);font:700 24px Montserrat,system-ui,sans-serif}
+.over #drop{display:grid}
+#facts{display:flex;flex-wrap:wrap;gap:6px 28px;margin:0}
+#facts div{display:grid}
+#facts dt{font-size:14px;color:var(--mute);order:2}
+#facts dd{margin:0;font:600 20px/1.3 Montserrat,system-ui,sans-serif;color:var(--yel)}
+#warn{margin:0;color:var(--red);font-weight:600}
+#warn:empty{display:none}
+form{padding:30px clamp(20px,3vw,44px) 48px;display:grid;gap:30px;max-width:640px}
+section{display:grid;gap:12px}
+h2{font:600 21px/1.2 Montserrat,system-ui,sans-serif;margin:0}section+section{border-top:1px solid var(--line);padding-top:26px}
+p{margin:0}.hint{font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:end;font-weight:500}
+label>input,label>select{grid-column:1/-1}
+output{font-weight:700;color:var(--yel);font-variant-numeric:tabular-nums}
+input[type=number],select{font:600 16px Montserrat,sans-serif;min-height:46px;width:100%;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 12px;border-radius:2px}
+input[type=range]{width:100%;height:30px;margin:0;accent-color:var(--acc2)}
+.chk{grid-template-columns:auto minmax(0,1fr);align-items:start;gap:12px;font-weight:400}
+.chk input{grid-column:auto;width:24px;height:24px;margin:0;accent-color:var(--acc)}
+button,.file{font:600 15px Montserrat,sans-serif;min-height:46px;padding:0 16px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;border-radius:2px;display:inline-flex;align-items:center;justify-content:center}
+button:hover,.file:hover{border-color:var(--acc2)}
+.main{background:var(--acc);border-color:var(--acc);color:var(--on)}.main:hover{filter:brightness(1.12)}
+#go{min-height:56px;font-size:19px}
+button:disabled{opacity:.55;cursor:wait}
+.file:focus-within,:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row>*{flex:1 1 auto}
+#sizes button{flex:1 1 84px;padding:0 8px}
+[aria-pressed=true]{background:var(--acc);color:var(--on);border-color:var(--acc)}
+#fils{display:grid;gap:8px}
+#fils>div{display:grid;grid-template-columns:52px minmax(0,1fr) 92px;gap:12px;align-items:center}
+#fils input[type=color]{width:52px;height:46px;border:1px solid var(--line);padding:2px;background:none;border-radius:2px;cursor:pointer}
+#bar{height:8px;background:var(--line);display:none}#bar i{display:block;height:100%;width:0;background:var(--acc)}
+#msg{min-height:1.5em;font-weight:500;color:var(--yel)}#msg.err{color:var(--red)}
+details{border-top:1px solid var(--line);padding-top:12px}summary{font:600 18px/1.3 Montserrat,system-ui,sans-serif;cursor:pointer;min-height:32px}details>div{display:grid;gap:14px;padding-top:12px}
+@media(max-width:860px){#app{grid-template-columns:minmax(0,1fr)}#stage{position:static;min-height:0;border-right:0;border-bottom:1px solid var(--line)}#cvw{height:min(54vh,90vw)}form{max-width:none}}
+
+#cvw{height:min(62vh,82vw)}#cv{touch-action:none;cursor:default;outline:0}#cv.brush{cursor:crosshair}
+#empty{position:absolute;inset:8px;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;border:2px dashed var(--line);padding:20px}#empty[hidden]{display:none}
+.seg{display:flex}.seg button{flex:1 1 0;padding:0 8px}.seg button+button{border-left:0}
+#tools{display:grid;gap:10px}#tools .row{gap:6px}#tools button{min-height:42px;padding:0 12px;font-size:14px;flex:0 1 auto}
+#tools label{display:flex;align-items:center;gap:10px;font-size:14px;flex:1 1 160px}
+#chk{list-style:none;margin:0;padding:0;display:grid;gap:6px}#chk li{display:grid;grid-template-columns:22px 1fr;gap:8px}#chk b{color:#3fb950}#chk .av b{color:var(--yel)}#chk .no b{color:var(--red)}
+#verd{font-weight:700}#busy{position:absolute;right:14px;top:14px;background:var(--acc);color:#fff;font-weight:600;font-size:14px;padding:6px 12px}#busy[hidden]{display:none}
+#fine{display:grid;gap:14px}[hidden]{display:none!important}
+#tools button:disabled{cursor:default}
+.meter{display:grid;gap:6px}.meter .bar{position:relative;height:12px;background:linear-gradient(90deg,var(--red) 0 18%,var(--yel) 26% 34%,#3fb950 42% 74%,var(--yel) 82% 88%,var(--red) 96%)}.meter .bar i{position:absolute;top:-5px;width:4px;height:22px;margin-left:-2px;background:var(--ink);outline:2px solid var(--bg)}.meter .ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+#fils>div{grid-template-columns:52px minmax(0,1fr)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="top"><h1>String Art Maker</h1><div id="modo" role="group" aria-label="Cores da página"><button type="button" data-m="dia">Dia</button><button type="button" data-m="noite">Noite</button></div></div>
+    <div id="cvw"><canvas id="cv" width="10" height="10" aria-label="Pré-visualização da peça" hidden></canvas>
+      <div id="empty"><p>Arrasta uma imagem para aqui</p><label class="file main">Escolher imagem<input type="file" class="file-in" accept="image/*"></label><p class="hint">A imagem fica no teu computador.</p></div>
+      <div id="busy" role="status" hidden>A calcular…</div><div id="drop">Larga a imagem aqui</div></div>
+    <div id="tools" hidden>
+      <div class="row"><button type="button" data-view="peca">Peça</button><button type="button" data-view="foto">Imagem e recorte</button><button type="button" id="undo" title="Desfazer (⌘Z)" disabled>↩ Desfazer</button><button type="button" id="redo" title="Refazer (⇧⌘Z)" disabled>↪ Refazer</button></div>
+      <div class="row" id="brushes"><button type="button" data-b="keep">Pintar desenho</button><button type="button" data-b="drop">Pintar fundo</button><label for="bs">Pincel<input type="range" id="bs" min="2" max="80" value="20"></label></div>
+      <p class="hint" id="thint"></p>
+    </div>
+    <dl id="facts"></dl>
+    <p id="warn" role="alert"></p>
+  </div>
+  <form id="f">
+    <section>
+      <h2>Imagem</h2>
+      <label class="file main">Escolher imagem<input type="file" class="file-in" accept="image/*"></label>
+      <label for="cut">Recorte<select id="cut"><option value="auto">Automático</option><option value="liso">Fundo de uma só cor</option><option value="foto">Fotografia</option><option value="tudo">Não recortar</option></select></label>
+      <div id="tolw"><label for="tol">Tolerância do fundo <output id="tol_o"></output><input type="range" id="tol" min="4" max="40" step="1" value="14"></label></div>
+      <p class="hint" id="note">Funciona melhor com uma ilustração de cores lisas em fundo branco ou transparente.</p>
+    </section>
+    <section>
+      <h2>Moldura</h2>
+      <div class="seg" id="shape" role="group" aria-label="Forma da moldura"><button type="button" data-s="losango">Losango</button><button type="button" data-s="quadrado">Quadrado</button><button type="button" data-s="circulo">Oval</button></div>
+      <div class="two"><label for="w">Largura (mm)<input type="number" id="w" min="100" max="250" step="1" value="200" inputmode="decimal"></label><label for="h">Altura (mm)<input type="number" id="h" min="100" max="250" step="1" value="230" inputmode="decimal"></label><label for="aro">Largura do aro (mm)<input type="number" id="aro" min="8" max="25" step="1" value="12" inputmode="decimal"></label><label for="fd">Espessura do aro (mm)<input type="number" id="fd" min="6" max="30" step="1" value="12" inputmode="decimal"></label></div>
+      <label class="chk" for="base"><input type="checkbox" id="base" checked>Base com ranhura, numa segunda mesa</label>
+    </section>
+    <section>
+      <h2>Desenho</h2>
+      <label for="size">Largura do desenho <output id="size_o"></output><input type="range" id="size" min="30" max="240" step="1" value="120"></label>
+      <label for="oy">Subir ou descer <output id="oy_o"></output><input type="range" id="oy" min="-60" max="60" step="1" value="0"></label>
+      <label for="ox">Esquerda ou direita <output id="ox_o"></output><input type="range" id="ox" min="-60" max="60" step="1" value="0"></label>
+      <button type="button" id="fit">Ajustar à moldura</button>
+      <div class="two"><label for="td">Espessura (mm)<input type="number" id="td" min="5" max="20" step="0.2" value="8" inputmode="decimal"></label><label for="cl">Camadas de cor<input type="number" id="cl" min="2" max="6" step="1" value="3" inputmode="decimal"></label></div>
+    </section>
+    <section>
+      <h2>Filamentos</h2>
+      <label for="nf">Número de filamentos<select id="nf"><option>1</option><option>2</option><option>3</option><option selected>4</option></select></label>
+      <div id="fils"></div>
+      <div class="two"><label for="ff">Moldura e corpo<select id="ff"></select></label><label for="fs">Cordas<select id="fs"></select></label></div>
+      <p class="hint">O corpo do desenho sai na cor da moldura e só as camadas de cima levam as cores. Assim há poucas trocas de filamento.</p>
+    </section>
+    <section>
+      <h2>Cordas</h2>
+      <label for="n">Quantidade <output id="n_o"></output><input type="range" id="n" min="16" max="140" step="2" value="80"></label>
+      <label for="levels">Níveis<select id="levels"><option value="2" selected>Dois, desencontrados</option><option value="1">Um só</option></select></label>
+      <label for="v">Velocidade no ar <output id="v_o"></output><input type="range" id="v" min="5" max="60" step="1" value="10"></label>
+      <label for="flow">Quantidade de filamento <output id="flow_o"></output><input type="range" id="flow" min="90" max="170" step="5" value="130"></label>
+      <div class="meter"><div class="bar"><i id="mk"></i></div><div class="ends"><span>Fio esticado, parte</span><span>Fio pesado, descai</span></div><p class="hint" id="mt"></p></div>
+      <div class="two"><label for="sw">Largura da corda<select id="sw"><option value="0.4">0,4 mm</option><option value="0.45">0,45 mm</option><option value="0.5" selected>0,5 mm</option><option value="0.55">0,55 mm</option></select></label><label for="sl">Altura da corda<select id="sl"><option value="2">2 camadas</option><option value="3">3 camadas</option><option value="4" selected>4 camadas</option><option value="5">5 camadas</option></select></label></div>
+      <button type="button" id="rec">Repor os valores recomendados</button>
+      <button type="button" id="gotest">Descarregar teste das cordas</button>
+      <p class="hint">O teste imprime só cordas, com cinco quantidades de filamento: 1 ponto = 100 %, 5 pontos = 160 %. Escolhe a que ficar mais direita e põe esse valor aqui.</p>
+    </section>
+    <section>
+      <h2>Verificação</h2>
+      <p id="verd" role="status">À espera de uma imagem.</p>
+      <ul id="chk"></ul>
+    </section>
+    <section>
+      <h2>Imprimir</h2>
+      <button type="button" class="main" id="go" disabled>Descarregar 3MF</button>
+      <p id="msg" role="status"></p>
+      <p class="hint">O 3MF abre no Bambu Studio já preparado para a P2S: bico 0,4, PLA, camadas de 0,2 mm, placa PEI texturada, sem suportes. A velocidade e o filamento das cordas vão guardados só nas partes «Cordas». Não mudes a escala no Bambu Studio: muda as medidas aqui.</p>
+    </section>
+  </form>
+</div>
+<script>{
+  const root = document.documentElement, bs = document.querySelectorAll('#modo button');
+  const show = m => {
+    if (m === 'dia') root.dataset.modo = 'dia'; else delete root.dataset.modo;
+    document.querySelector('meta[name=theme-color]').content = m === 'dia' ? '#f6f8fa' : '#0d1117';
+    bs.forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
+  };
+  bs.forEach(b => b.addEventListener('click', () => { show(b.dataset.m); try { localStorage.setItem('modo', b.dataset.m); } catch {} }));
+  show(root.dataset.modo || 'noite');
+}</script>
+<script src="lib/libtess.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script src="config.js"></script>
+<script src="imagem.js"></script>
+<script src="cores.js"></script>
+<script src="motor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
